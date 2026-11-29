@@ -5,8 +5,8 @@ import LocalTime from "./LocalTime";
 import CountUp from "./CountUp";
 import SpotlightCard from "./SpotlightCard";
 
-// The photo is a transparent cut-out (studio background removed), so it sits straight on
-// the dark page. Only the bottom edge (where the desk was cut off) needs a fade.
+// The photo is a transparent cut-out, so it sits straight on the page.
+// Only the bottom edge (where the legs are cut off) needs a fade.
 const PHOTO_FADE = "linear-gradient(to bottom, black 80%, transparent 100%)";
 // A thin neutral rim light, so the black suit's outline stays crisp on the black page.
 // (Kept tight on purpose: a wide glow would get clipped by the fade mask at the image's edges.)
@@ -71,26 +71,38 @@ export default function Hero() {
           </div>
         </div>
 
-        {/* Desktop: wide cut-out anchored bottom-right */}
-        <Image
-          src="/images/vishal-cutout.png"
-          alt="Vishal Kumar Singh in a black suit, working on a laptop"
-          width={1672}
-          height={732}
-          priority
-          sizes="(min-width: 1024px) 92vw, 100vw"
-          className="pointer-events-none absolute right-0 bottom-0 hidden h-auto w-[92%] max-w-[1600px] select-none lg:block"
-          style={{ maskImage: PHOTO_FADE, WebkitMaskImage: PHOTO_FADE, filter: RIM_LIGHT }}
-        />
-
-        {/* Phones/tablets: photo below the text, cropped around the face */}
-        <div className="relative h-[340px] sm:h-[460px] lg:hidden">
+        {/* Desktop: standing portrait anchored bottom-right, on a soft accent glow */}
+        <div className="pointer-events-none absolute right-[3%] bottom-0 hidden h-[88%] max-h-[820px] select-none lg:block">
+          <div
+            aria-hidden
+            className="absolute inset-x-[8%] top-[18%] bottom-0 rounded-full opacity-30 blur-3xl"
+            style={{ background: "radial-gradient(closest-side, var(--accent), var(--accent-2), transparent)" }}
+          />
           <Image
-            src="/images/vishal-cutout.png"
+            src="/images/vishal-portrait.webp"
+            alt="Vishal Kumar Singh in a navy blazer"
+            width={832}
+            height={1225}
+            priority
+            sizes="560px"
+            className="relative h-full w-auto"
+            style={{ maskImage: PHOTO_FADE, WebkitMaskImage: PHOTO_FADE, filter: RIM_LIGHT }}
+          />
+        </div>
+
+        {/* Phones/tablets: photo below the text */}
+        <div className="relative h-[420px] sm:h-[520px] lg:hidden">
+          <div
+            aria-hidden
+            className="absolute inset-x-[20%] top-[15%] bottom-0 rounded-full opacity-30 blur-3xl"
+            style={{ background: "radial-gradient(closest-side, var(--accent), var(--accent-2), transparent)" }}
+          />
+          <Image
+            src="/images/vishal-portrait.webp"
             alt=""
             fill
             sizes="100vw"
-            className="object-cover object-[80%_center]"
+            className="object-contain object-bottom"
             style={{ maskImage: PHOTO_FADE, WebkitMaskImage: PHOTO_FADE, filter: RIM_LIGHT }}
           />
         </div>

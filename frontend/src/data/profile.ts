@@ -37,10 +37,10 @@ export const techStack = [
 ];
 
 export const impact = [
-  { before: "5,700", after: "10", unit: "queries / report", note: "Killed Hibernate N+1 with bulk FK preloading" },
-  { before: "31 min", after: "4.8 min", unit: "report export", note: "Chunking, OOM fix, cached lazy associations" },
-  { before: "", after: "+35%", unit: "throughput", note: "MySQL advisory locks across 3 instances" },
-  { before: "", after: "95%", unit: "test coverage", note: "JUnit + Mockito on core services" },
+  { before: "5,700", after: "10", unit: "queries / report", note: "Killed Hibernate N+1 with bulk FK preloading", gauge: 99.8 },
+  { before: "31 min", after: "4.8 min", unit: "report export", note: "Chunking, OOM fix, cached lazy associations", gauge: 85 },
+  { before: "", after: "+35%", unit: "throughput", note: "MySQL advisory locks across 3 instances", gauge: 35 },
+  { before: "", after: "95%", unit: "test coverage", note: "JUnit + Mockito on core services", gauge: 95 },
 ];
 
 export type Job = {
@@ -50,6 +50,10 @@ export type Job = {
   summary: string;
   highlights: string[];
   tech: string[];
+  stat: string; // headline number shown on the experience card
+  statLabel: string;
+  logo?: string; // path under /public
+  logoTile?: boolean; // logo is a full square image rather than a wordmark
 };
 
 export const experience: Job[] = [
@@ -65,6 +69,9 @@ export const experience: Job[] = [
       "Built the Charis Bank integration used by PUMA, Bluestone and CityKart",
     ],
     tech: ["Java 17", "Spring Boot 3", "Hibernate", "MySQL"],
+    stat: "5.8×",
+    statLabel: "faster MIS reports",
+    logo: "/logos/omnicard.svg",
   },
   {
     company: "Vijay Software Solution",
@@ -78,6 +85,8 @@ export const experience: Job[] = [
       "Attendance reports under 500ms with indexed joins and pagination",
     ],
     tech: ["Spring Boot", "Spring Security", "JPA", "MySQL"],
+    stat: "25+",
+    statLabel: "REST APIs shipped",
   },
   {
     company: "EPAM Systems",
@@ -89,6 +98,10 @@ export const experience: Job[] = [
       "Soft delete, pagination, validation, and 95% test coverage",
     ],
     tech: ["Spring Boot", "Spring Data JPA", "JUnit"],
+    stat: "35%",
+    statLabel: "faster API responses",
+    logo: "/logos/epam.jpg",
+    logoTile: true,
   },
 ];
 
