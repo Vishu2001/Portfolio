@@ -72,7 +72,9 @@ export default function Hero() {
         </div>
 
         {/* Desktop: standing portrait anchored bottom-right, on a soft accent glow */}
-        <div className="pointer-events-none absolute right-[3%] bottom-0 hidden h-[88%] max-h-[820px] select-none lg:block">
+        {/* Anchored to the same centered max-w-6xl column as the text, so they stay together on wide screens */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 mx-auto hidden h-[88%] max-h-[820px] max-w-6xl select-none lg:block">
+        <div className="absolute right-0 bottom-0 h-full">
           <div
             aria-hidden
             className="absolute inset-x-[8%] top-[18%] bottom-0 rounded-full opacity-30 blur-3xl"
@@ -88,6 +90,7 @@ export default function Hero() {
             className="relative h-full w-auto"
             style={{ maskImage: PHOTO_FADE, WebkitMaskImage: PHOTO_FADE, filter: RIM_LIGHT }}
           />
+        </div>
         </div>
 
         {/* Phones/tablets: photo below the text */}
