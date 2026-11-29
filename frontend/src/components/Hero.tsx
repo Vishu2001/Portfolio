@@ -74,7 +74,7 @@ export default function Hero() {
         {/* Desktop: standing portrait on the right, its head just above the "Vishal" heading */}
         {/* Anchored to the same centered max-w-6xl column as the text, so they stay together on wide screens */}
         <div className="pointer-events-none absolute inset-x-0 top-[calc(18vh-2rem)] mx-auto hidden h-[min(78vh,760px)] max-w-6xl select-none lg:block">
-        <div className="absolute top-0 right-0 h-full">
+        <div className="absolute top-0 right-[7%] h-full">
           <div
             aria-hidden
             className="absolute inset-x-[8%] top-[18%] bottom-0 rounded-full opacity-30 blur-3xl"
