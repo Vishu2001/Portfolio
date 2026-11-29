@@ -9,25 +9,43 @@ A full-stack personal portfolio built like a production system: a **Next.js** fr
 ![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind%20CSS-4-06B6D4?logo=tailwindcss&logoColor=white)
+![Redis](https://img.shields.io/badge/Redis-8-DC382D?logo=redis&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-compose-2496ED?logo=docker&logoColor=white)
+![AWS](https://img.shields.io/badge/AWS-ECS%20%C2%B7%20RDS%20%C2%B7%20CloudFront-FF9900?logo=amazonwebservices&logoColor=white)
 
 **Live:** https://dxssrknfb9kyt.cloudfront.net
 
-![Portfolio home page: dark theme hero with name, role and photo](docs/screenshot.png)
+![Portfolio home page: dark theme hero with name, typing role and standing portrait](docs/screenshot.png)
 
 ---
 
 ## Architecture
 
+### Locally (Docker Compose)
+
 ```mermaid
 flowchart LR
     B["Browser"] -->|"page :3000"| FE["Next.js frontend<br/>(container)"]
     B -->|"POST /api/contact :8080"| BE["Spring Boot API<br/>(container)"]
-    BE -->|"JDBC mysql:3306"| DB[("MySQL 8.4<br/>(container + volume)")]
+    BE -->|"rate limit"| R[("Redis 8")]
+    BE -->|"JDBC"| DB[("MySQL 8.4<br/>(container + volume)")]
     FL["Flyway migrations"] -.->|"on startup"| DB
 ```
 
-The site is server-rendered by Next.js. The contact form posts from the browser to the Spring Boot API, which validates the message and stores it in MySQL. The schema is versioned with Flyway and applied automatically when the API starts.
+### On AWS (ap-southeast-2)
+
+```mermaid
+flowchart LR
+    B["Browser"] -->|"HTTPS"| CF["CloudFront"]
+    CF -->|"HTTP, CloudFront-only"| ALB["Application<br/>Load Balancer"]
+    ALB -->|"/*"| WEB["ECS Fargate<br/>portfolio-web"]
+    ALB -->|"/api/*"| API["ECS Fargate<br/>portfolio-api + Redis sidecar"]
+    API --> RDS[("RDS MySQL<br/>private subnet")]
+    GH["GitHub Actions"] -->|"OIDC → ECR → ECS deploy"| API
+    GH --> WEB
+```
+
+The site is server-rendered by Next.js. The contact form posts to the Spring Boot API, which rate-limits by client IP in Redis, validates the message and stores it in MySQL. The schema is versioned with Flyway and applied automatically when the API starts. On AWS everything sits behind one CloudFront URL, so the form posts to a relative `/api/contact` and no CORS hop is needed.
 
 ---
 
@@ -35,16 +53,20 @@ The site is server-rendered by Next.js. The contact form posts from the browser 
 
 **Frontend**
 - Dark / light theme switch (no flash on load; preference saved per visitor)
-- Photo hero, quick-facts strip with live local time, count-up impact numbers
-- Experience tabs, project case studies, "learning in public" DevOps roadmap
+- Hero with a transparent standing portrait, typing roles and a quick-facts strip (live local time, tech-stack marquee)
+- "Numbers I'm proud of": animated instrument dials whose needles sweep in on scroll
+- Experience tabs with a stat card per company (logo + headline number, e.g. 5.8× faster reports)
+- Project case studies and a "learning in public" DevOps roadmap
 - Contact form with per-field validation errors from the API
 - Responsive down to phone width; respects reduced-motion settings
 
 **Backend**
 - `POST /api/contact` with Bean Validation and RFC 9457 problem-details errors
 - Honeypot spam filter (bots are dropped silently)
+- Redis fixed-window rate limit: 5 submissions / minute / IP → `429` + `Retry-After`; fails open if Redis is down
+- Real client IP from `X-Forwarded-For`, trusting only a configured number of proxies (CloudFront + ALB on AWS)
 - CORS restricted to the frontend origin (configurable via env)
-- Actuator health with liveness / readiness probes (used by Docker, later ECS/Kubernetes)
+- Actuator health with liveness / readiness probes (used by Docker and ECS)
 - No personal data in logs
 
 ---
@@ -56,8 +78,11 @@ The site is server-rendered by Next.js. The contact form posts from the browser 
 | Frontend | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4 |
 | Backend | Java 21, Spring Boot 4.2 (Web MVC, Validation, Data JPA, Actuator) |
 | Database | MySQL 8.4, Flyway migrations, Hibernate (`ddl-auto=validate`) |
-| Testing | JUnit 5, Mockito, MockMvc, Testcontainers (real MySQL) |
+| Cache / rate limit | Redis 8 (Spring Data Redis) |
+| Testing | JUnit 5, Mockito, MockMvc, Testcontainers (real MySQL + Redis) |
 | Containers | Multi-stage Dockerfiles, Docker Compose |
+| CI/CD | GitHub Actions (path-filtered backend/frontend workflows), OIDC to AWS |
+| Cloud | AWS ECR, ECS Fargate, ALB, RDS MySQL, Secrets Manager, CloudFront |
 
 ---
 
@@ -79,8 +104,9 @@ dev.vishal.portfolio
 │   ├── model/        ContactMessage           domain model (no framework annotations)
 │   └── mapper/       ContactMapper            DTO ⇄ model
 └── common/
-    ├── config/       CORS, Clock
-    └── exception/    GlobalExceptionHandler   one place for all error responses
+    ├── config/       CORS, Clock, interceptor wiring
+    ├── exception/    GlobalExceptionHandler   one place for all error responses
+    └── ratelimit/    RateLimiter + RedisRateLimiter, ClientIpResolver, interceptor
 ```
 
 Controllers and services depend on **interfaces**, so storage was swapped from in-memory to MySQL without touching either of them.
@@ -101,13 +127,16 @@ docker compose up -d --build
 | API | http://localhost:8080 |
 | Health | http://localhost:8080/actuator/health |
 | MySQL | `localhost:3307` · db `portfolio` · user/password `portfolio` *(local only)* |
+| Redis | `localhost:6380` |
+
+> Ports 3307/6380 (not 3306/6379) avoid clashing with a MySQL/Redis installed directly on Windows.
 
 Stop with `docker compose down` (data is kept in a volume; `down -v` wipes it).
 
 ### Run for development
 ```bash
-# 1. Database only
-docker compose up -d mysql
+# 1. Database + Redis only
+docker compose up -d mysql redis
 
 # 2. Backend (from backend/)
 ./mvnw spring-boot:run
@@ -119,7 +148,7 @@ npm run dev
 
 ### Tests
 ```bash
-cd backend && ./mvnw test      # needs Docker running (Testcontainers starts MySQL)
+cd backend && ./mvnw test      # needs Docker running (Testcontainers starts MySQL + Redis)
 cd frontend && npm run lint
 ```
 
@@ -159,8 +188,12 @@ The backend reads these environment variables (local defaults in parentheses):
 | `DB_URL` | JDBC URL (`jdbc:mysql://localhost:3307/portfolio`) |
 | `DB_USERNAME` / `DB_PASSWORD` | Database credentials (`portfolio` / `portfolio`) |
 | `APP_CORS_ALLOWED_ORIGINS` | Allowed frontend origins (`http://localhost:3000`) |
+| `REDIS_HOST` / `REDIS_PORT` | Redis for rate limiting (`localhost` / `6380`) |
+| `APP_TRUSTED_PROXIES` | Proxies to skip in `X-Forwarded-For` (local `0`, AWS `2`) |
 
-The frontend reads `NEXT_PUBLIC_API_URL` **at build time** (`http://localhost:8080`).
+The frontend reads `NEXT_PUBLIC_API_URL` **at build time** (`http://localhost:8080` locally; empty on AWS so the form uses the relative `/api/contact`).
+
+Production uses the `prod` Spring profile (`application-prod.properties`), which takes every value from environment variables; the database password comes from AWS Secrets Manager.
 
 ---
 
