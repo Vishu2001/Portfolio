@@ -19,6 +19,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import dev.vishal.portfolio.contact.dto.ContactRequest;
 import dev.vishal.portfolio.contact.dto.ContactResponse;
+import dev.vishal.portfolio.contact.event.ContactEventPublisher;
+import dev.vishal.portfolio.contact.event.ContactReceivedEvent;
 import dev.vishal.portfolio.contact.mapper.ContactMapper;
 import dev.vishal.portfolio.contact.model.ContactMessage;
 import dev.vishal.portfolio.contact.repository.ContactRepository;
@@ -35,12 +37,15 @@ class ContactServiceImplTest {
     @Mock
     ContactRepository repository;
 
+    @Mock
+    ContactEventPublisher events;
+
     ContactServiceImpl service;
 
     @BeforeEach
     void setUp() {
         ContactMapper mapper = new ContactMapper(Clock.fixed(NOW, ZoneOffset.UTC));
-        service = new ContactServiceImpl(repository, mapper);
+        service = new ContactServiceImpl(repository, mapper, events);
     }
 
     @Test
@@ -59,6 +64,9 @@ class ContactServiceImplTest {
 
         assertThat(response.id()).isEqualTo(saved.getValue().id());
         assertThat(response.status()).isEqualTo(ContactResponse.RECEIVED);
+
+        // ...and announces exactly the stored message
+        verify(events).publish(ContactReceivedEvent.from(saved.getValue()));
     }
 
     @Test
@@ -67,6 +75,7 @@ class ContactServiceImplTest {
                 new ContactRequest("Bot", "bot@spam.test", "Buy cheap followers now!!!", "http://spam.test"));
 
         verify(repository, never()).save(any());
+        verify(events, never()).publish(any());
         assertThat(response.status()).isEqualTo(ContactResponse.RECEIVED);
         assertThat(response.id()).isNotNull();
     }

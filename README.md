@@ -10,6 +10,7 @@ A full-stack personal portfolio built like a production system: a **Next.js** fr
 ![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind%20CSS-4-06B6D4?logo=tailwindcss&logoColor=white)
 ![Redis](https://img.shields.io/badge/Redis-8-DC382D?logo=redis&logoColor=white)
+![Kafka](https://img.shields.io/badge/Kafka-4-231F20?logo=apachekafka&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-compose-2496ED?logo=docker&logoColor=white)
 ![AWS](https://img.shields.io/badge/AWS-ECS%20%C2%B7%20RDS%20%C2%B7%20CloudFront-FF9900?logo=amazonwebservices&logoColor=white)
 
@@ -30,7 +31,12 @@ flowchart LR
     BE -->|"rate limit"| R[("Redis 8")]
     BE -->|"JDBC"| DB[("MySQL 8.4<br/>(container + volume)")]
     FL["Flyway migrations"] -.->|"on startup"| DB
+    BE -->|"publish contact.received"| K[["Kafka 4 (KRaft)"]]
+    K -->|"consume"| L["Notification listener"]
+    L -->|"SMTP"| M["Mailpit<br/>inbox :8025"]
 ```
+
+The notification email is **asynchronous**: the API saves the message, publishes a `contact.received` event and answers `202` right away. A Kafka listener sends the email in the background, retrying 3 times and parking failures on `contact.received.DLT`. If Kafka is down the request still succeeds (the producer buffers and retries; the message is in MySQL either way).
 
 ### On AWS (ap-southeast-2)
 
@@ -64,6 +70,7 @@ The site is server-rendered by Next.js. The contact form posts to the Spring Boo
 - `POST /api/contact` with Bean Validation and RFC 9457 problem-details errors
 - Honeypot spam filter (bots are dropped silently)
 - Redis fixed-window rate limit: 5 submissions / minute / IP → `429` + `Retry-After`; fails open if Redis is down
+- Kafka event `contact.received` (JSON, keyed by message id) → listener emails the site owner, with Reply-To set to the visitor; retries + dead-letter topic; switchable with `app.kafka.enabled`
 - Real client IP from `X-Forwarded-For`, trusting only a configured number of proxies (CloudFront + ALB on AWS)
 - CORS restricted to the frontend origin (configurable via env)
 - Actuator health with liveness / readiness probes (used by Docker and ECS)
@@ -79,7 +86,8 @@ The site is server-rendered by Next.js. The contact form posts to the Spring Boo
 | Backend | Java 21, Spring Boot 4.2 (Web MVC, Validation, Data JPA, Actuator) |
 | Database | MySQL 8.4, Flyway migrations, Hibernate (`ddl-auto=validate`) |
 | Cache / rate limit | Redis 8 (Spring Data Redis) |
-| Testing | JUnit 5, Mockito, MockMvc, Testcontainers (real MySQL + Redis) |
+| Messaging | Apache Kafka 4 (KRaft, Spring for Apache Kafka), Spring Mail; Mailpit locally |
+| Testing | JUnit 5, Mockito, MockMvc, Testcontainers (real MySQL, Redis, Kafka, Mailpit) |
 | Containers | Multi-stage Dockerfiles, Docker Compose |
 | CI/CD | GitHub Actions (path-filtered backend/frontend workflows), OIDC to AWS |
 | Cloud | AWS ECR, ECS Fargate, ALB, RDS MySQL, Secrets Manager, CloudFront |
@@ -93,6 +101,7 @@ Feature-first packages, with clear layer boundaries inside each feature:
 ```
 dev.vishal.portfolio
 ├── contact/
+│   ├── event/        ContactReceivedEvent, ContactEventPublisher (Kafka / no-op)
 │   ├── controller/   ContactController        HTTP only: route, status, @Valid, delegate
 │   ├── dto/          ContactRequest/Response  API input/output shapes
 │   ├── service/      ContactService           interface (business contract)
@@ -103,8 +112,9 @@ dev.vishal.portfolio
 │   ├── entity/       ContactMessageEntity     JPA mapping
 │   ├── model/        ContactMessage           domain model (no framework annotations)
 │   └── mapper/       ContactMapper            DTO ⇄ model
+├── notification/     ContactNotificationListener  @KafkaListener → email
 └── common/
-    ├── config/       CORS, Clock, interceptor wiring
+    ├── config/       CORS, Clock, interceptor wiring, Kafka topics + retry/DLT
     ├── exception/    GlobalExceptionHandler   one place for all error responses
     └── ratelimit/    RateLimiter + RedisRateLimiter, ClientIpResolver, interceptor
 ```
@@ -128,6 +138,8 @@ docker compose up -d --build
 | Health | http://localhost:8080/actuator/health |
 | MySQL | `localhost:3307` · db `portfolio` · user/password `portfolio` *(local only)* |
 | Redis | `localhost:6380` |
+| Kafka | `localhost:9094` (containers use `kafka:9092`) |
+| Mail inbox (Mailpit) | http://localhost:8025 |
 
 > Ports 3307/6380 (not 3306/6379) avoid clashing with a MySQL/Redis installed directly on Windows.
 
@@ -136,7 +148,7 @@ Stop with `docker compose down` (data is kept in a volume; `down -v` wipes it).
 ### Run for development
 ```bash
 # 1. Database + Redis only
-docker compose up -d mysql redis
+docker compose up -d mysql redis kafka mailpit
 
 # 2. Backend (from backend/)
 ./mvnw spring-boot:run
@@ -148,7 +160,7 @@ npm run dev
 
 ### Tests
 ```bash
-cd backend && ./mvnw test      # needs Docker running (Testcontainers starts MySQL + Redis)
+cd backend && ./mvnw test      # needs Docker running (Testcontainers starts MySQL, Redis, Kafka, Mailpit)
 cd frontend && npm run lint
 ```
 
@@ -189,6 +201,10 @@ The backend reads these environment variables (local defaults in parentheses):
 | `DB_USERNAME` / `DB_PASSWORD` | Database credentials (`portfolio` / `portfolio`) |
 | `APP_CORS_ALLOWED_ORIGINS` | Allowed frontend origins (`http://localhost:3000`) |
 | `REDIS_HOST` / `REDIS_PORT` | Redis for rate limiting (`localhost` / `6380`) |
+| `APP_KAFKA_ENABLED` | Kafka events + email on/off (`true` locally, `false` in `prod` for now) |
+| `KAFKA_BOOTSTRAP_SERVERS` | Kafka address (`localhost:9094`) |
+| `MAIL_HOST` / `MAIL_PORT` | SMTP server (`localhost` / `1025` = Mailpit) |
+| `NOTIFICATION_TO` / `NOTIFICATION_FROM` | Notification email addresses |
 | `APP_TRUSTED_PROXIES` | Proxies to skip in `X-Forwarded-For` (local `0`, AWS `2`) |
 
 The frontend reads `NEXT_PUBLIC_API_URL` **at build time** (`http://localhost:8080` locally; empty on AWS so the form uses the relative `/api/contact`).
@@ -207,7 +223,7 @@ Production uses the `prod` Spring profile (`application-prod.properties`), which
 - [x] AWS deployment: ECR, ECS Fargate, Application Load Balancer, RDS MySQL, Secrets Manager
 - [x] Redis rate limiting on the contact form (5 per minute per IP, 429 + Retry-After)
 - [x] HTTPS via CloudFront (load balancer reachable only from CloudFront)
-- [ ] Kafka: async email notifications
+- [x] Kafka: async email notifications (local; AWS pending the EC2 move)
 - [ ] Kubernetes manifests
 
 ---
