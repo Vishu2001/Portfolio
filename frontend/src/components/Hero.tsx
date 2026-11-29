@@ -71,10 +71,10 @@ export default function Hero() {
           </div>
         </div>
 
-        {/* Desktop: standing portrait anchored bottom-right, on a soft accent glow */}
+        {/* Desktop: standing portrait on the right, its head level with the "Vishal" heading */}
         {/* Anchored to the same centered max-w-6xl column as the text, so they stay together on wide screens */}
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 mx-auto hidden h-[76%] max-h-[700px] max-w-6xl select-none lg:block">
-        <div className="absolute right-0 bottom-0 h-full">
+        <div className="pointer-events-none absolute inset-x-0 top-[calc(18vh+3.25rem)] mx-auto hidden h-[min(68vh,660px)] max-w-6xl select-none lg:block">
+        <div className="absolute top-0 right-0 h-full">
           <div
             aria-hidden
             className="absolute inset-x-[8%] top-[18%] bottom-0 rounded-full opacity-30 blur-3xl"
