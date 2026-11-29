@@ -20,7 +20,7 @@ export default function Hero() {
           so no headline ever covers the face. */}
       <section id="top" className="relative overflow-hidden">
 
-        <div className="relative z-10 mx-auto max-w-6xl px-4 pt-32 pb-6 sm:px-6 lg:flex lg:min-h-[min(100svh,920px)] lg:items-start lg:pt-[18vh] lg:pb-0">
+        <div className="relative z-10 mx-auto max-w-6xl px-4 pt-32 pb-6 sm:px-6 lg:flex lg:min-h-[calc(min(18vh-4.5rem+min(78vh,760px),920px)-2rem)] lg:items-start lg:pt-[18vh] lg:pb-0">
           <div className="lg:max-w-[520px]">
             <p className="inline-flex items-center gap-2 rounded-full border border-border bg-surface/70 px-3 py-1 text-xs font-medium text-muted backdrop-blur">
               <span className="relative flex h-2 w-2">
