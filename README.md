@@ -69,7 +69,7 @@ The site is server-rendered by Next.js. The contact form posts to the Spring Boo
 **Backend**
 - `POST /api/contact` with Bean Validation and RFC 9457 problem-details errors
 - Honeypot spam filter (bots are dropped silently)
-- Redis fixed-window rate limit: 5 submissions / minute / IP → `429` + `Retry-After`; fails open if Redis is down
+- Redis fixed-window rate limit: 2 submissions / minute / IP → `429` + `Retry-After`; fails open if Redis is down
 - Kafka event `contact.received` (JSON, keyed by message id) → listener emails the site owner, with Reply-To set to the visitor; retries + dead-letter topic; switchable with `app.kafka.enabled`
 - Real client IP from `X-Forwarded-For`, trusting only a configured number of proxies (CloudFront + ALB on AWS)
 - CORS restricted to the frontend origin (configurable via env)
@@ -184,7 +184,7 @@ Base URL: `http://localhost:8080`
 |---|---|
 | `202 Accepted` | `{ "id": "…uuid…", "status": "received" }` |
 | `400 Bad Request` | `{ "title": "Invalid request", "errors": { "email": "That doesn't look like a valid email" } }` |
-| `429 Too Many Requests` | More than 5 submissions per minute from one IP; `Retry-After` header says when to retry |
+| `429 Too Many Requests` | More than 2 submissions per minute from one IP; `Retry-After` header says when to retry |
 
 ### Health
 `GET /actuator/health` · `/actuator/health/liveness` · `/actuator/health/readiness` → `{ "status": "UP" }`
@@ -221,7 +221,7 @@ Production uses the `prod` Spring profile (`application-prod.properties`), which
 - [x] Dockerfiles + Docker Compose
 - [x] CI/CD with GitHub Actions: tests, image builds, automatic deploys to AWS (OIDC, no stored keys)
 - [x] AWS deployment: ECR, ECS Fargate, Application Load Balancer, RDS MySQL, Secrets Manager
-- [x] Redis rate limiting on the contact form (5 per minute per IP, 429 + Retry-After)
+- [x] Redis rate limiting on the contact form (2 per minute per IP, 429 + Retry-After)
 - [x] HTTPS via CloudFront (load balancer reachable only from CloudFront)
 - [x] Kafka: async email notifications (local; AWS pending the EC2 move)
 - [ ] Kubernetes manifests

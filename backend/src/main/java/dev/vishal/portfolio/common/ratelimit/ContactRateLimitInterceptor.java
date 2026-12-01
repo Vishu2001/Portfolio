@@ -33,7 +33,7 @@ public class ContactRateLimitInterceptor implements HandlerInterceptor {
     public ContactRateLimitInterceptor(
             RateLimiter rateLimiter,
             ClientIpResolver ipResolver,
-            @Value("${app.rate-limit.contact.max-requests:5}") int maxRequests,
+            @Value("${app.rate-limit.contact.max-requests:2}") int maxRequests,
             @Value("${app.rate-limit.contact.window:1m}") Duration window) {
         this.rateLimiter = rateLimiter;
         this.ipResolver = ipResolver;
