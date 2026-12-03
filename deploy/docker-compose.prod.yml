@@ -1,0 +1,149 @@
+# Production stack on the EC2 instance (t4g.small: 2 vCPU, ~1.8 GB RAM + 2 GB swap).
+#
+#   CloudFront --http:80--> nginx --/api/*, /actuator/health*--> backend:8080
+#                                 \--everything else----------> frontend:3000
+#   backend --> mysql:3306, redis:6379, kafka:9092 (all on Docker's private network)
+#
+# Only nginx publishes a port. MySQL, Redis and Kafka are unreachable from outside the instance.
+# Values in ${...} come from /opt/portfolio/.env, which deploy.sh writes from SSM Parameter Store
+# (secrets) and from the deploy itself (image tags). That file is never in git.
+#
+# Memory budget (limits add up to ~1.7 GB; swap absorbs short spikes):
+#   backend 640m | kafka 448m | mysql 400m | frontend 160m | redis 48m | nginx 32m
+
+x-logging: &logging
+  # Rotate container logs so they can never fill the disk
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+services:
+  nginx:
+    image: nginx:1.29-alpine
+    container_name: portfolio-nginx
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - frontend
+      - backend
+    mem_limit: 32m
+    restart: unless-stopped
+    logging: *logging
+
+  frontend:
+    image: ${REGISTRY}/portfolio-web:${WEB_TAG}
+    container_name: portfolio-frontend
+    mem_limit: 160m
+    restart: unless-stopped
+    logging: *logging
+
+  backend:
+    image: ${REGISTRY}/portfolio-api:${API_TAG}
+    container_name: portfolio-backend
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+        required: false            # Kafka is optional: see the "kafka" profile below
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DB_URL: jdbc:mysql://mysql:3306/portfolio
+      DB_USERNAME: portfolio
+      DB_PASSWORD: ${DB_PASSWORD}
+      APP_CORS_ALLOWED_ORIGINS: ${PUBLIC_ORIGIN}
+      APP_TRUSTED_PROXIES: "2"     # CloudFront, then nginx (same count as CloudFront + ALB before)
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      APP_KAFKA_ENABLED: ${APP_KAFKA_ENABLED:-false}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      MAIL_HOST: ${MAIL_HOST:-smtp.gmail.com}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_SMTP_AUTH: "true"
+      MAIL_STARTTLS: "true"
+      NOTIFICATION_TO: ${NOTIFICATION_TO:-}
+      NOTIFICATION_FROM: ${NOTIFICATION_FROM:-}
+    mem_limit: 640m                # JVM heap = 75% of this (see backend/Dockerfile)
+    restart: unless-stopped
+    logging: *logging
+
+  mysql:
+    image: mysql:8.4
+    container_name: portfolio-mysql
+    environment:
+      MYSQL_DATABASE: portfolio
+      MYSQL_USER: portfolio
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+    # Shrink MySQL's defaults (they assume a dedicated server with lots of RAM)
+    command:
+      - --innodb-buffer-pool-size=128M
+      - --performance-schema=OFF
+      - --max-connections=30
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uportfolio -p\"$$MYSQL_PASSWORD\""]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    mem_limit: 400m
+    restart: unless-stopped
+    logging: *logging
+
+  redis:
+    image: redis:8-alpine
+    container_name: portfolio-redis
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "32mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    mem_limit: 48m
+    restart: unless-stopped
+    logging: *logging
+
+  # Started only with "--profile kafka" (deploy.sh adds it when APP_KAFKA_ENABLED=true).
+  # Without it, the backend uses the no-op publisher and contact messages are still saved.
+  kafka:
+    image: apache/kafka:4.1.0
+    container_name: portfolio-kafka
+    profiles: ["kafka"]
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_HEAP_OPTS: -Xms192m -Xmx192m
+      # Keep events on a volume (the image's default is /tmp, which is lost with the container)
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_LOG_RETENTION_HOURS: 168
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 15s
+      timeout: 10s
+      retries: 12
+      start_period: 30s
+    mem_limit: 448m
+    restart: unless-stopped
+    logging: *logging
+
+volumes:
+  mysql-data:
+  kafka-data:
