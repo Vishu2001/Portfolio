@@ -8,6 +8,9 @@
 # Run:    docker compose up -d frontend   (see docker-compose.yml)
 
 ARG NODE_VERSION=24-alpine
+# Multi-CPU builds (x86 + ARM): unlike the backend, every stage here runs on the TARGET CPU
+# (emulated by QEMU for ARM in CI). npm installs CPU-specific native binaries (e.g. sharp for
+# image optimization), and they must match the CPU that runs the final image.
 
 ############################ Stage 1: dependencies ############################
 FROM node:${NODE_VERSION} AS deps

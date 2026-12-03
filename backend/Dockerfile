@@ -6,7 +6,10 @@
 # Run:    docker compose up -d backend   (see docker-compose.yml)
 
 ############################ Stage 1: build ############################
-FROM maven:3.9.11-eclipse-temurin-21 AS build
+# --platform=$BUILDPLATFORM: compile on the build machine's own CPU (fast, no emulation),
+# even when the image is for ARM. A jar is CPU-independent bytecode, so one build serves
+# both x86 (ECS) and ARM (EC2 t4g). Only stage 2 below is built per CPU architecture.
+FROM --platform=$BUILDPLATFORM maven:3.9.11-eclipse-temurin-21 AS build
 WORKDIR /workspace
 
 # 1) Download dependencies first, using only the pom. Docker caches this layer, so it is
