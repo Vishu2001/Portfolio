@@ -1,2 +1,5 @@
 # Local secrets (mail password etc.). Template: .env.example
 .env
+
+# Personal resume (phone number etc.): never pushed to the public repo
+resume/
