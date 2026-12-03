@@ -129,6 +129,10 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
       KAFKA_HEAP_OPTS: -Xms192m -Xmx192m
+      # The log cleaner grabs a 128 MB buffer by default: more than half this heap, so Kafka
+      # crashed with OutOfMemoryError at startup. 16 MB is plenty for our tiny compacted
+      # topic (__consumer_offsets).
+      KAFKA_LOG_CLEANER_DEDUPE_BUFFER_SIZE: 16777216
       # Keep events on a volume (the image's default is /tmp, which is lost with the container)
       KAFKA_LOG_DIRS: /var/lib/kafka/data
       KAFKA_LOG_RETENTION_HOURS: 168
