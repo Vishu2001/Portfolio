@@ -1,6 +1,7 @@
 package dev.vishal.portfolio.common.config;
 
 import org.apache.kafka.clients.admin.NewTopic;
+import org.apache.kafka.common.TopicPartition;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -41,7 +42,10 @@ public class KafkaConfig {
      */
     @Bean
     DefaultErrorHandler kafkaErrorHandler(KafkaTemplate<Object, Object> template) {
-        var recoverer = new DeadLetterPublishingRecoverer(template);
+        // Send failures to OUR dead-letter topic, same partition as the original record.
+        // (Without a resolver, Spring Kafka 4 defaults to "<topic>-dlt", a different topic.)
+        var recoverer = new DeadLetterPublishingRecoverer(template,
+                (record, ex) -> new TopicPartition(ContactEvents.DEAD_LETTER_TOPIC, record.partition()));
         return new DefaultErrorHandler(recoverer, new FixedBackOff(2_000L, 3));
     }
 }
