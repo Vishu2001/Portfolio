@@ -20,7 +20,7 @@ export const about = {
   paragraphs: [
     "I'm a backend engineer from Noida with 1.5+ years of building Java and Spring Boot systems. Most of my work sits close to money: virtual account balances, bank integrations and transaction reports for enterprise clients.",
     "What I enjoy most is the detective work: finding why a report takes 31 minutes, why balances drift under load, or why one API fires 5,700 queries. Then fixing it properly.",
-    "Right now I'm learning in public: taking this portfolio from a laptop to the cloud with Docker, Redis, Kafka, CI/CD, AWS and Kubernetes.",
+    "Right now I'm learning in public: taking this portfolio from a laptop to the cloud with Docker, Redis, Kafka, CI/CD and AWS.",
   ],
   facts: [
     { label: "Based in", value: "Noida, India" },
@@ -147,11 +147,11 @@ export const roadmap: { step: string; detail: string; status: RoadmapStatus }[] 
   { step: "Next.js frontend", detail: "React, TypeScript, Tailwind", status: "done" },
   { step: "Spring Boot API", detail: "Contact endpoint, validation", status: "done" },
   { step: "Docker", detail: "Images + docker-compose", status: "done" },
-  { step: "CI/CD", detail: "GitHub Actions → ECR → ECS", status: "done" },
+  { step: "CI/CD", detail: "GitHub Actions → ECR → EC2 via SSM", status: "done" },
   { step: "AWS ECS", detail: "Fargate, ALB, RDS MySQL", status: "done" },
   { step: "Redis", detail: "Rate limiting the contact form", status: "done" },
-  { step: "Kafka", detail: "Async email consumer", status: "now" },
-  { step: "Kubernetes", detail: "Manifests on minikube", status: "next" },
+  { step: "Kafka", detail: "Async email notifications, retries + DLT", status: "done" },
+  { step: "AWS EC2", detail: "Graviton t4g, Docker Compose, ~70% cheaper", status: "done" },
 ];
 
 export const achievements = [
