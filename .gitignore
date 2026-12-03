@@ -1,0 +1,2 @@
+# Local secrets (mail password etc.). Template: .env.example
+.env

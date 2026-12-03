@@ -27,7 +27,7 @@ import dev.vishal.portfolio.TestcontainersConfiguration;
  * POST /api/contact → MySQL → Kafka "contact.received" → listener → SMTP → Mailpit inbox.
  */
 @Import(TestcontainersConfiguration.class)
-@SpringBootTest
+@SpringBootTest(properties = "app.rate-limit.contact.max-requests=1000") // this test is about Kafka, not rate limiting
 @AutoConfigureMockMvc
 class ContactNotificationFlowTest {
 

@@ -97,8 +97,15 @@ services:
         condition: service_started
     environment:
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092   # the INTERNAL door
-      MAIL_HOST: mailpit
-      MAIL_PORT: "1025"
+      # Mail: values from the .env file if present, otherwise Mailpit (see .env.example)
+      MAIL_HOST: ${MAIL_HOST:-mailpit}
+      MAIL_PORT: ${MAIL_PORT:-1025}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_SMTP_AUTH: ${MAIL_SMTP_AUTH:-false}
+      MAIL_STARTTLS: ${MAIL_STARTTLS:-false}
+      NOTIFICATION_TO: ${NOTIFICATION_TO:-vishal@portfolio.local}
+      NOTIFICATION_FROM: ${NOTIFICATION_FROM:-portfolio@portfolio.local}
       REDIS_HOST: redis            # the redis service, by name, inside Docker's network
       REDIS_PORT: "6379"           # its real port inside the network (6380 is only the laptop door)
       # Inside Docker's network, containers reach each other by service name:
