@@ -1,0 +1,54 @@
+# Reusable deploy step, shared by the backend and frontend workflows.
+# Runs deploy/deploy.sh (from this exact commit) on the EC2 instance through SSM Run Command:
+# no SSH, no open port, no keys in GitHub. The caller must already be logged in to AWS (OIDC).
+name: Deploy to EC2
+description: Pull the given image tag(s) on the EC2 instance and restart what changed
+inputs:
+  api-tag:
+    description: Backend image tag to deploy (empty = keep the running one)
+    default: ""
+  web-tag:
+    description: Frontend image tag to deploy (empty = keep the running one)
+    default: ""
+runs:
+  using: composite
+  steps:
+    - name: Run deploy.sh on the instance and wait for the result
+      shell: bash
+      env:
+        # Not a secret: an instance ID only names the machine. The deploy role may send
+        # commands to this one instance only (see infra/aws/07-github-oidc.ps1).
+        INSTANCE_ID: i-0393ef7fe2c44ce5e
+        API_TAG: ${{ inputs.api-tag }}
+        WEB_TAG: ${{ inputs.web-tag }}
+      run: |
+        set -euo pipefail
+        url="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/deploy/deploy.sh"
+        # jq builds the JSON safely (no quoting surprises)
+        params=$(jq -nc --arg url "$url" --arg sha "$GITHUB_SHA" --arg api "$API_TAG" --arg web "$WEB_TAG" \
+          '{executionTimeout: ["900"],
+            commands: ["curl -fsSL \($url) -o /opt/portfolio/deploy.sh",
+                       "bash /opt/portfolio/deploy.sh \($sha) \"\($api)\" \"\($web)\""]}')
+        cmd=$(aws ssm send-command --instance-ids "$INSTANCE_ID" --document-name AWS-RunShellScript \
+          --timeout-seconds 900 --comment "GitHub deploy ${GITHUB_SHA::7}" --parameters "$params" \
+          --query Command.CommandId --output text)
+        echo "SSM command $cmd sent to $INSTANCE_ID"
+
+        # Poll until the command finishes (up to 15 min)
+        for i in $(seq 1 90); do
+          status=$(aws ssm get-command-invocation --command-id "$cmd" --instance-id "$INSTANCE_ID" \
+            --query Status --output text 2>/dev/null || echo Pending)
+          case "$status" in Pending|InProgress|Delayed) sleep 10 ;; *) break ;; esac
+        done
+
+        echo "::group::Output from the instance"
+        aws ssm get-command-invocation --command-id "$cmd" --instance-id "$INSTANCE_ID" \
+          --query StandardOutputContent --output text | grep -v "Login Succeeded" | tail -n 60
+        echo "::endgroup::"
+        if [ "$status" != "Success" ]; then
+          echo "::error::Deploy finished with status $status"
+          aws ssm get-command-invocation --command-id "$cmd" --instance-id "$INSTANCE_ID" \
+            --query StandardErrorContent --output text | tail -n 60
+          exit 1
+        fi
+        echo "Deploy succeeded"

@@ -16,6 +16,10 @@ PARAM_PATH=/portfolio/prod
 RAW="https://raw.githubusercontent.com/Vishu2001/Portfolio/${SHA}/deploy"
 cd "$APP_DIR"
 
+# Backend and frontend pipelines may deploy at the same moment: take turns (wait up to 10 min)
+exec 9> "$APP_DIR/.deploy.lock"
+flock -w 600 9 || { echo "Another deploy is still running"; exit 1; }
+
 # ---- image tags: new ones from the arguments, otherwise keep the deployed ones
 touch tags
 API_TAG="${2:-$(grep -oP '^API_TAG=\K.*' tags || true)}"

@@ -7,8 +7,8 @@
 #      Vishu2001/Portfolio on main"). AWS checks it and returns temporary credentials (~1 h)
 #      for this role. Nothing secret is ever stored in GitHub.
 #
-# The role can only: push the two images to ECR, register task definitions, and update the
-# two ECS services. Nothing else.
+# The role can only: push the two images to ECR, and run commands (deploy.sh) on the
+# portfolio EC2 instance through SSM. Nothing else.
 # Safe to re-run.  Usage:  .\infra\aws\07-github-oidc.ps1
 . "$PSScriptRoot\config.ps1"
 
@@ -73,9 +73,10 @@ if (-not $roleExists) {
 
 # ---------------------------------------------------------------- 3) what the role may do
 Write-Host "`n[3/3] Permissions (least privilege)" -ForegroundColor Cyan
-$ExecRoleArn = aws iam get-role --role-name $ExecRole --query Role.Arn --output text
-$repoArns    = $Repos | ForEach-Object { "arn:aws:ecr:${Region}:${AccountId}:repository/$_" }
-$serviceArns = @($ServiceApi, $ServiceWeb) | ForEach-Object { "arn:aws:ecs:${Region}:${AccountId}:service/$Cluster/$_" }
+$repoArns   = $Repos | ForEach-Object { "arn:aws:ecr:${Region}:${AccountId}:repository/$_" }
+$InstanceId = aws ec2 describe-instances --region $Region `
+    --filters "Name=tag:Name,Values=portfolio-ec2" "Name=instance-state-name,Values=running,stopped" `
+    --query "Reservations[0].Instances[0].InstanceId" --output text
 $policy = Write-Json "deploy-policy.json" @{
     Version   = "2012-10-17"
     Statement = @(
@@ -84,18 +85,18 @@ $policy = Write-Json "deploy-policy.json" @{
            Action = @("ecr:BatchCheckLayerAvailability", "ecr:BatchGetImage", "ecr:CompleteLayerUpload",
                       "ecr:DescribeImages", "ecr:GetDownloadUrlForLayer", "ecr:InitiateLayerUpload",
                       "ecr:PutImage", "ecr:UploadLayerPart") },
-        # Task definitions have no resource-level permissions for these two actions
-        @{ Sid = "TaskDefinitions"; Effect = "Allow"; Resource = "*"
-           Action = @("ecs:DescribeTaskDefinition", "ecs:RegisterTaskDefinition") },
-        @{ Sid = "UpdatePortfolioServices"; Effect = "Allow"; Resource = $serviceArns
-           Action = @("ecs:DescribeServices", "ecs:UpdateService") },
-        # A new task definition references the execution role; ECS needs permission to hand it on
-        @{ Sid = "PassExecutionRoleToEcs"; Effect = "Allow"; Action = "iam:PassRole"; Resource = $ExecRoleArn
-           Condition = @{ StringEquals = @{ "iam:PassedToService" = "ecs-tasks.amazonaws.com" } } }
+        # Deploy = run deploy.sh on THE portfolio instance through SSM, with AWS's standard
+        # "run a shell script" document. Both resources must be allowed for SendCommand.
+        @{ Sid = "RunDeployOnPortfolioInstance"; Effect = "Allow"; Action = "ssm:SendCommand"
+           Resource = @("arn:aws:ec2:${Region}:${AccountId}:instance/$InstanceId",
+                        "arn:aws:ssm:${Region}::document/AWS-RunShellScript") },
+        # Read the command's result/output (these actions have no resource-level permissions)
+        @{ Sid = "ReadDeployResult"; Effect = "Allow"; Resource = "*"
+           Action = @("ssm:GetCommandInvocation", "ssm:ListCommandInvocations") }
     )
 }
 aws iam put-role-policy --role-name $DeployRole --policy-name deploy-portfolio --policy-document $policy
-Write-Host "  + permissions: ECR push (2 repos), task definitions, update 2 services, pass execution role" -ForegroundColor Green
+Write-Host "  + permissions: ECR push (2 repos), run commands on $InstanceId via SSM" -ForegroundColor Green
 
 $roleArn = aws iam get-role --role-name $DeployRole --query Role.Arn --output text
 Write-Host "`nDeploy role ARN (used in the GitHub workflows):" -ForegroundColor Cyan
