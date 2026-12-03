@@ -12,7 +12,7 @@ export const profile = {
   email: "vishalsingh.cse.18@gmail.com",
   links: {
     github: "https://github.com/vishu-0123",
-    linkedin: "https://linkedin.com/in/vishal-kumar-singh",
+    linkedin: "https://www.linkedin.com/in/vishal-kumar-singh-686523186/",
   },
 };
 

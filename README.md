@@ -231,4 +231,4 @@ Production uses the `prod` Spring profile (`application-prod.properties`), which
 ## Author
 
 **Vishal Kumar Singh**: Backend Engineer (Java, Spring Boot)
-[LinkedIn](https://linkedin.com/in/vishal-kumar-singh) · [GitHub](https://github.com/Vishu2001)
+[LinkedIn](https://www.linkedin.com/in/vishal-kumar-singh-686523186/) · [GitHub](https://github.com/Vishu2001)
