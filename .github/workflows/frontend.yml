@@ -116,9 +116,11 @@ jobs:
           push: ${{ env.IS_DEPLOY == 'true' }}
           tags: ${{ steps.meta.outputs.image }}
           # Empty API URL = the browser calls "/api/..." on the same address as the page
-          # (the load balancer routes /api/* to the backend). No CORS, no hard-coded host.
+          # (nginx routes /api/* to the backend). No CORS, no hard-coded host.
+          # Clarity ID turns on Microsoft Clarity analytics in the production image only.
           build-args: |
             NEXT_PUBLIC_API_URL=
+            NEXT_PUBLIC_CLARITY_PROJECT_ID=zm3whomkem
           platforms: linux/arm64      # the EC2 instance is ARM (Graviton t4g)
           provenance: false
           cache-from: type=gha,scope=frontend

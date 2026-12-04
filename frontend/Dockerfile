@@ -31,6 +31,10 @@ COPY . .
 # public URL, e.g. --build-arg NEXT_PUBLIC_API_URL=https://api.vishal.dev
 ARG NEXT_PUBLIC_API_URL=http://localhost:8080
 ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}
+# Microsoft Clarity project ID: empty (the default) = no Clarity tag. Only CI's production
+# build passes it, so local images don't record your own visits.
+ARG NEXT_PUBLIC_CLARITY_PROJECT_ID=
+ENV NEXT_PUBLIC_CLARITY_PROJECT_ID=${NEXT_PUBLIC_CLARITY_PROJECT_ID}
 ENV NEXT_TELEMETRY_DISABLED=1
 
 RUN npm run build
