@@ -3,3 +3,6 @@
 
 # Personal resume (phone number etc.): never pushed to the public repo
 resume/
+
+# Claude desktop app settings (dev-server run configs): personal tooling, not part of the project
+.claude/
